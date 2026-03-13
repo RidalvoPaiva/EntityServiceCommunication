@@ -1,11 +1,14 @@
 package br.edu.ifsp.scl.sdm.entityservicecommunication
 
 import android.content.BroadcastReceiver
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.ServiceConnection
 import android.os.Build
 import android.os.Bundle
+import android.os.IBinder
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import br.edu.ifsp.scl.sdm.entityservicecommunication.databinding.ActivityMainBinding
@@ -16,6 +19,16 @@ class MainActivity : AppCompatActivity() {
     }
     private lateinit var incrementServiceIntent: Intent
     private var counter = 0
+    private var incrementBoundServiceInterface: IncrementBoundServiceInterface? = null
+
+    private val incrementServiceConnection = object : ServiceConnection {
+        override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
+            incrementBoundServiceInterface = IncrementBoundServiceInterface.Stub.asInterface(service)
+        }
+        override fun onServiceDisconnected(name: ComponentName?) {
+            incrementBoundServiceInterface = null
+        }
+    }
 
     private val incrementBroadcastReceiver = object : BroadcastReceiver() {
         override fun onReceive(p0: Context?, p1: Intent?) {
@@ -36,7 +49,10 @@ class MainActivity : AppCompatActivity() {
                 setSupportActionBar(this)
             }
             incrementBt.setOnClickListener {
-                startService(incrementServiceIntent.apply {
+                incrementBoundServiceInterface?.also { boundService ->
+                    counter = boundService.increment(counter)
+                    Toast.makeText(this@MainActivity, "You clicked $counter times.", Toast.LENGTH_SHORT).show()
+                } ?: startService(incrementServiceIntent.apply {
                     putExtra("VALUE", counter)
                 })
             }
@@ -54,11 +70,17 @@ class MainActivity : AppCompatActivity() {
                 Context.RECEIVER_VISIBLE_TO_INSTANT_APPS
             }
         )
+        bindService(
+            Intent(this, IncrementBoundService::class.java),
+            incrementServiceConnection,
+            Context.BIND_AUTO_CREATE
+        )
     }
 
     override fun onStop() {
         super.onStop()
         unregisterReceiver(incrementBroadcastReceiver)
+        unbindService(incrementServiceConnection)
     }
 
     override fun onDestroy() {
